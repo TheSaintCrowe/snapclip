@@ -1,0 +1,31 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What SnapClip's windows are allowed to do",
+  "windows": [
+    "main",
+    "capture-toast",
+    "micro-toast",
+    "capture-toast-*",
+    "micro-toast-*",
+    "record-bar",
+    "pin-*"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus",
+    "core:window:allow-is-maximized",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-always-on-top",
+    "dialog:default",
+    "opener:default",
+    "global-shortcut:default"
+  ]
+}

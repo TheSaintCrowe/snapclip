@@ -1,0 +1,10 @@
+node_modules/
+dist/
+target/
+build/
+**/src-tauri/gen/
+*.exe
+*.zip
+*.log
+.env
+.env.*

@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sc-bg: #0B0B0D;
+  --sc-panel: #121215;
+  --sc-surface: #17171B;
+  --sc-elevated: #1C1C21;
+  --sc-hover: #222228;
+  --sc-border: #28282F;
+  --sc-stage: #08080A;
+  --sc-ink: #F2F3F5;
+  --sc-muted: #9498A0;
+  --sc-accent: #E2E8F0;
+  --sc-accent-fg: #0B0B0D;
+  --sc-rec: #EF4444;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: #0B0B0D;
+  color: #F2F3F5;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+.stage-checkerboard {
+  background-color: #08080A;
+  background-image:
+    linear-gradient(45deg, #101014 25%, transparent 25%),
+    linear-gradient(-45deg, #101014 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #101014 75%),
+    linear-gradient(-45deg, transparent 75%, #101014 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #28282F;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #383842;
+}
+
+.hue-slider {
+  appearance: none;
+  height: 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.hue-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+}
