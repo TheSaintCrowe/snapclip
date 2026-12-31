@@ -19,15 +19,15 @@ pub fn bgra_to_nv12(bgra: &[u8], width: usize, height: usize, out: &mut Vec<u8>)
 }
 
 fn convert(bgra: &[u8], width: usize, luma: &mut [u8], chroma: &mut [u8]) {
-    for (px, y) in bgra.chunks_exact(4).zip(luma.iter_mut()) {
+    for (px, y) in bgra.as_chunks::<4>().0.iter().zip(luma.iter_mut()) {
         let (b, g, r) = (px[0] as u32, px[1] as u32, px[2] as u32);
         *y = ((47 * r + 157 * g + 16 * b + 128) / 256 + 16) as u8;
     }
     let rows = bgra.chunks_exact(width * 8).zip(chroma.chunks_exact_mut(width));
     for (two, uv) in rows {
         let (top, bottom) = two.split_at(width * 4);
-        let blocks = top.chunks_exact(8).zip(bottom.chunks_exact(8));
-        for ((t, l), to) in blocks.zip(uv.chunks_exact_mut(2)) {
+        let blocks = top.as_chunks::<8>().0.iter().zip(bottom.as_chunks::<8>().0.iter());
+        for ((t, l), to) in blocks.zip(uv.as_chunks_mut::<2>().0.iter_mut()) {
             let sum = |i: usize| t[i] as i32 + t[i + 4] as i32 + l[i] as i32 + l[i + 4] as i32;
             let (b, g, r) = (sum(0), sum(1), sum(2));
             to[0] = (((-26 * r - 86 * g + 112 * b + 512) >> 10) + 128) as u8;
@@ -53,7 +53,7 @@ pub fn nv12_to_rgb(data: &[u8], l: Layout) -> Result<Vec<u8>, String> {
     for (row, line) in rgb.chunks_exact_mut(l.width * 3).enumerate() {
         let luma = &data[row * l.stride..];
         let uv = &color[row / 2 * l.stride..];
-        for (x, to) in line.chunks_exact_mut(3).enumerate() {
+        for (x, to) in line.as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let y = 298 * (luma[x] as i32 - 16);
             let (u, v) = (uv[x & !1] as i32 - 128, uv[x | 1] as i32 - 128);
             to[0] = ((y + 459 * v + 128) >> 8).clamp(0, 255) as u8;
@@ -78,7 +78,7 @@ mod tests {
                 bgra_to_nv12(&bgra, w, h, &mut nv12);
                 let layout = Layout { stride: w, rows: h, width: w, height: h };
                 let rgb = nv12_to_rgb(&nv12, layout).unwrap();
-                for px in rgb.chunks_exact(3) {
+                for px in rgb.as_chunks::<3>().0 {
                     for i in 0..3 {
                         assert!((px[i] as i32 - c[i] as i32).abs() <= 4, "{c:?} became {px:?}");
                     }
@@ -99,7 +99,7 @@ mod tests {
         let mut nv12 = Vec::new();
         bgra_to_nv12(&bgra, w, h, &mut nv12);
         let rgb = nv12_to_rgb(&nv12, Layout { stride: w, rows: h, width: w, height: h }).unwrap();
-        for (a, b) in rgb.chunks_exact(3).zip(bgra.chunks_exact(4)) {
+        for (a, b) in rgb.as_chunks::<3>().0.iter().zip(bgra.as_chunks::<4>().0.iter()) {
             assert!((a[1] as i32 - b[1] as i32).abs() <= 3);
         }
     }

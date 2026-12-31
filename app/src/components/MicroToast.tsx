@@ -9,12 +9,7 @@ import type { MicroToastPayload } from "../types/snapclip";
 
 const AUTO_DISMISS_MS = 4500;
 
-interface MicroToastProps {
-  previewPayload?: MicroToastPayload;
-  staticPreview?: boolean;
-}
-
-export function MicroToastCard({
+function MicroToastCard({
   payload,
   progressPct,
   onDismiss,
@@ -127,8 +122,8 @@ export function MicroToastCard({
   );
 }
 
-export function MicroToast({ previewPayload, staticPreview = false }: MicroToastProps) {
-  const [payload, setPayload] = useState<MicroToastPayload | null>(previewPayload ?? null);
+export function MicroToast() {
+  const [payload, setPayload] = useState<MicroToastPayload | null>(null);
   const [hovered, setHovered] = useState(false);
   const [remainingMs, setRemainingMs] = useState(AUTO_DISMISS_MS);
   const hoveredRef = useRef(false);
@@ -138,14 +133,8 @@ export function MicroToast({ previewPayload, staticPreview = false }: MicroToast
   }, []);
 
   useEffect(() => {
-    if (previewPayload) {
-      setPayload(previewPayload);
-      return;
-    }
-    if (!staticPreview) {
-      document.documentElement.style.background = "#111116";
-      document.body.style.background = "#111116";
-    }
+    document.documentElement.style.background = "#111116";
+    document.body.style.background = "#111116";
     let active = true;
     getPendingMicroToast()
       .then((p) => {
@@ -165,14 +154,13 @@ export function MicroToast({ previewPayload, staticPreview = false }: MicroToast
       active = false;
       unlisten();
     };
-  }, [previewPayload, resetTimer]);
+  }, [resetTimer]);
 
   useEffect(() => {
     hoveredRef.current = hovered;
   }, [hovered]);
 
   useEffect(() => {
-    if (staticPreview) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         void dismissMicroToast();
@@ -180,10 +168,10 @@ export function MicroToast({ previewPayload, staticPreview = false }: MicroToast
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [staticPreview]);
+  }, []);
 
   useEffect(() => {
-    if (staticPreview || !payload || hovered) return;
+    if (!payload || hovered) return;
     const started = performance.now();
     const ms = Math.max(150, remainingMs);
     const timer = window.setTimeout(() => {
@@ -194,13 +182,11 @@ export function MicroToast({ previewPayload, staticPreview = false }: MicroToast
       const elapsed = performance.now() - started;
       setRemainingMs((prev) => Math.max(150, prev - elapsed));
     };
-  }, [payload, staticPreview, hovered]);
+  }, [payload, hovered]);
 
   if (!payload) return null;
 
-  const progressPct = staticPreview
-    ? 68
-    : Math.max(0, Math.min(100, (remainingMs / AUTO_DISMISS_MS) * 100));
+  const progressPct = Math.max(0, Math.min(100, (remainingMs / AUTO_DISMISS_MS) * 100));
 
   return (
     <MicroToastCard

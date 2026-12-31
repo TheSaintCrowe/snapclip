@@ -35,6 +35,7 @@ pub fn dim_rgb_55(channel: u8) -> u8 {
     ((channel as u16 * 55) / 100) as u8
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn normalize_region_rect(
     start_x: i32,
     start_y: i32,

@@ -1,7 +1,7 @@
 use super::capture::{toast_payload_for, CaptureResponse};
 use super::in_background;
 use crate::files::copy_file_atomic;
-use crate::history::{load_index, CaptureKind};
+use crate::history::{load_index, CaptureKind, HistoryItem};
 use crate::main_window;
 use crate::paths::{canonicalize_clean, validate_child_file, validate_export_path};
 use crate::state::{current_settings, PendingMainIntent, SnapClipState};
@@ -10,7 +10,7 @@ use crate::toast::{self, MicroToastPayload, ToastCapturePayload};
 use crate::window_thread;
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 
 pub(super) fn show_notice(app: &AppHandle, title: &str, subtitle: Option<String>) {
@@ -33,6 +33,17 @@ pub(super) fn show_capture_popup(app: &AppHandle, res: &CaptureResponse) {
             toast::show_capture_toast_window(&app, payload),
         )
     });
+}
+
+/** The history entry with this id, and its file once checked to be inside the captures folder. */
+fn find_capture(dir: &Path, capture_id: &str) -> Result<(HistoryItem, PathBuf), String> {
+    let item = load_index(dir)
+        .items
+        .into_iter()
+        .find(|it| it.id == capture_id)
+        .ok_or_else(|| format!("Capture '{}' not found", capture_id))?;
+    let file = validate_child_file(dir, Path::new(&item.path))?;
+    Ok((item, file))
 }
 
 #[tauri::command]
@@ -63,13 +74,7 @@ pub async fn open_capture_in_editor(
             p
         } else {
             let dir = state.captures_dir()?;
-            let idx = load_index(Path::new(&dir));
-            let item = idx
-                .items
-                .into_iter()
-                .find(|it| it.id == capture_id)
-                .ok_or_else(|| format!("Capture '{}' not found", capture_id))?;
-            let valid = validate_child_file(Path::new(&dir), Path::new(&item.path))?;
+            let (item, valid) = find_capture(Path::new(&dir), &capture_id)?;
             let preview_data_url = if item.kind == CaptureKind::Mp4 {
                 video_poster(&valid)?
             } else {
@@ -109,12 +114,7 @@ fn save_from_popup(app: &AppHandle, capture_id: &str) -> Result<Option<String>, 
     use tauri_plugin_dialog::DialogExt;
 
     let dir = current_settings(app)?.captures_dir;
-    let item = load_index(Path::new(&dir))
-        .items
-        .into_iter()
-        .find(|it| it.id == capture_id)
-        .ok_or_else(|| format!("Capture '{}' not found", capture_id))?;
-    let valid_src = validate_child_file(Path::new(&dir), Path::new(&item.path))?;
+    let (item, valid_src) = find_capture(Path::new(&dir), capture_id)?;
 
     let ext = item.kind.extension();
     let Some(dest) = app
@@ -153,17 +153,6 @@ fn save_from_popup(app: &AppHandle, capture_id: &str) -> Result<Option<String>, 
 pub fn get_pending_micro_toast(state: State<'_, SnapClipState>) -> Result<Option<MicroToastPayload>, String> {
     let guard = state.pending_micro_toast.lock().map_err(|_| "Micro-toast lock poisoned".to_string())?;
     Ok(guard.clone())
-}
-
-#[tauri::command]
-pub async fn show_micro_toast(app: AppHandle, payload: MicroToastPayload) -> Result<(), String> {
-    window_thread::run(move || {
-        toast::log_toast_result(
-            "micro-toast failed to open from show_micro_toast",
-            toast::show_micro_toast_window(&app, payload),
-        )
-    });
-    Ok(())
 }
 
 #[tauri::command]

@@ -28,7 +28,7 @@ impl Drop for Dib {
     fn drop(&mut self) {
         unsafe {
             DeleteDC(self.dc);
-            DeleteObject(self.bitmap as *mut c_void);
+            DeleteObject(self.bitmap);
         }
     }
 }
@@ -50,10 +50,10 @@ impl Dib {
             ReleaseDC(std::ptr::null_mut(), screen);
             if dc.is_null() || bitmap.is_null() || bits.is_null() {
                 DeleteDC(dc);
-                DeleteObject(bitmap as *mut c_void);
+                DeleteObject(bitmap);
                 return Err("Windows refused to record the screen".to_string());
             }
-            SelectObject(dc, bitmap as *mut c_void);
+            SelectObject(dc, bitmap);
             Ok(Self { dc, bitmap, bits: bits as *mut u8, len: width as usize * height as usize * 4 })
         }
     }
@@ -282,8 +282,8 @@ impl Grabber {
         if GetIconInfo(cursor.hCursor, &mut icon) == 0 {
             return;
         }
-        DeleteObject(icon.hbmMask as *mut c_void);
-        DeleteObject(icon.hbmColor as *mut c_void);
+        DeleteObject(icon.hbmMask);
+        DeleteObject(icon.hbmColor);
         DrawIconEx(
             self.dib.dc,
             cursor.ptScreenPos.x - self.rect.x - icon.xHotspot as i32,

@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, Copy, type LucideIcon } from "lucide-react";
 import type { ActiveCapture } from "../types/snapclip";
 
-export interface ViewerAction {
+interface ViewerAction {
   id: string;
   label: string;
   icon: LucideIcon;

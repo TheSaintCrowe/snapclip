@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MutableRefObject,
 } from "react";
 import {
   FRAME_PADDING_PX,
@@ -73,6 +74,7 @@ interface AnnotationEditorProps {
   pinned: boolean;
   copiedFlash: boolean;
   frameConfig: StudioFrameConfig;
+  commitTextRef: MutableRefObject<(() => boolean) | null>;
   onFrameConfigChange: (next: StudioFrameConfig) => void;
   onToolChange: (tool: AnnotationTool) => void;
   onAnnotationsChange: (next: AnnotationItem[], pushHistory?: boolean) => void;
@@ -113,6 +115,7 @@ export function AnnotationEditor({
   pinned,
   copiedFlash,
   frameConfig,
+  commitTextRef,
   onFrameConfigChange,
   onToolChange,
   onAnnotationsChange,
@@ -189,7 +192,7 @@ export function AnnotationEditor({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (textModal) return;
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || document.querySelector("[data-blocks-shortcuts]")) return;
       if (e.key === "Escape" && document.querySelector("[data-closes-with-esc]")) return;
       if (e.key === "Escape" && (pickingColor || (selectedId && activeTool === "select"))) {
         e.preventDefault();
@@ -634,24 +637,25 @@ export function AnnotationEditor({
     setIsDrawing(true);
   };
 
-  const handleCommitText = () => {
-    if (!textModal) return;
+  /** Puts the typed text on the picture and closes the box. True if the picture changed. */
+  const handleCommitText = (): boolean => {
+    if (!textModal) return false;
     const text = textModal.value.replace(/\s+$/, "");
     const { id, x, y } = textModal;
     setTextModal(null);
     lastEditRef.current.key = "";
     if (id) {
       const old = annotations.find((a) => a.id === id);
-      if (!old || old.text === text) return;
+      if (!old || old.text === text) return false;
       onAnnotationsChange(
         text.trim()
           ? annotations.map((a) => (a.id === id ? fitText({ ...a, text }) : a))
           : annotations.filter((a) => a.id !== id),
         true
       );
-      return;
+      return true;
     }
-    if (!text.trim()) return;
+    if (!text.trim()) return false;
     const item = fitText({
       id: newAnnotationId(),
       tool: "text",
@@ -670,7 +674,15 @@ export function AnnotationEditor({
     onAnnotationsChange([...annotations, item], true);
     onToolChange("select");
     setSelectedId(item.id);
+    return true;
   };
+
+  useEffect(() => {
+    commitTextRef.current = textModal ? handleCommitText : null;
+    return () => {
+      commitTextRef.current = null;
+    };
+  });
 
   const handleFitZoom = useCallback(() => {
     const img = imageRef.current;

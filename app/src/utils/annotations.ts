@@ -5,7 +5,7 @@ export interface Point {
   y: number;
 }
 
-export interface Bounds {
+interface Bounds {
   left: number;
   top: number;
   right: number;
@@ -45,16 +45,16 @@ export function stepRadius(item: AnnotationItem): number {
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 
-export function textFont(item: AnnotationItem): string {
+function textFont(item: AnnotationItem): string {
   const size = item.fontSize ?? 24;
   return `${item.bold === false ? 400 : 700} ${size}px "${item.fontFamily ?? "Segoe UI"}", system-ui, sans-serif`;
 }
 
-export function textLines(item: AnnotationItem): string[] {
+function textLines(item: AnnotationItem): string[] {
   return (item.text ?? "").split("\n");
 }
 
-export const textLineHeight = (item: AnnotationItem) => Math.round((item.fontSize ?? 24) * 1.25);
+const textLineHeight = (item: AnnotationItem) => Math.round((item.fontSize ?? 24) * 1.25);
 
 export function fitText(item: AnnotationItem): AnnotationItem {
   measureCtx ??= document.createElement("canvas").getContext("2d");
@@ -307,7 +307,7 @@ export function pickAnnotation(
   );
 }
 
-export function translateAnnotation(item: AnnotationItem, dx: number, dy: number): AnnotationItem {
+function translateAnnotation(item: AnnotationItem, dx: number, dy: number): AnnotationItem {
   return {
     ...item,
     x1: item.x1 + dx,
@@ -335,7 +335,7 @@ export type HandleId =
   | "start" | "end"
   | "lens" | "bubble";
 
-export interface Handle extends Point {
+interface Handle extends Point {
   id: HandleId;
   cursor: string;
 }

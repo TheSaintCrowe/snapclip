@@ -581,7 +581,7 @@ pub fn uninstall_from_manifest<F: Fn(&str, u8)>(
     progress("Cleaning empty directories...", 80);
     let mut dirs_removed = 0usize;
     let mut sorted_dirs = manifest.created_dirs.clone();
-    sorted_dirs.sort_by(|a, b| b.len().cmp(&a.len()));
+    sorted_dirs.sort_by_key(|dir| std::cmp::Reverse(dir.len()));
     for rel in sorted_dirs {
         if let Ok(clean_rel) = sanitize_zip_entry_path(&rel) {
             let d = canon_dir.join(clean_rel);

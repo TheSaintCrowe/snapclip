@@ -24,7 +24,7 @@ pub struct ToastCapturePayload {
     pub kind: CaptureKind,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "mode", rename_all = "camelCase")]
 pub enum MicroToastPayload {
     #[serde(rename_all = "camelCase")]
@@ -135,22 +135,25 @@ fn destroy_toast_family(app: &AppHandle, prefix: &str) -> usize {
     n
 }
 
-pub fn show_capture_toast_window(app: &AppHandle, payload: ToastCapturePayload) -> Result<(), String> {
-    if let Some(state) = app.try_state::<SnapClipState>() {
-        if let Ok(mut guard) = state.pending_toast.lock() {
-            *guard = Some(payload.clone());
-        }
-    }
+/// Opens a corner popup that never takes focus, replacing any of the same family, and sends it `payload`.
+fn show_popup<T: Serialize + Clone>(
+    app: &AppHandle,
+    prefix: &str,
+    page: &str,
+    title: &str,
+    (width, height): (i32, i32),
+    ready_event: &str,
+    payload: &T,
+) -> Result<(), String> {
+    let (x, y) = primary_logical_position_for_size(app, width, height);
 
-    let (x, y) = primary_logical_position_for_size(app, TOAST_WIDTH, TOAST_HEIGHT);
+    destroy_toast_family(app, prefix);
+    let label = next_toast_label(prefix);
 
-    destroy_toast_family(app, CAPTURE_TOAST_LABEL_PREFIX);
-    let label = next_toast_label(CAPTURE_TOAST_LABEL_PREFIX);
-
-    let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html?view=toast".into()))
-        .title("SnapClip Preview")
+    let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(page.into()))
+        .title(title)
         .background_color(tauri::window::Color(0x11, 0x11, 0x16, 0xFF))
-        .inner_size(TOAST_WIDTH as f64, TOAST_HEIGHT as f64)
+        .inner_size(width as f64, height as f64)
         .position(x as f64, y as f64)
         .decorations(false)
         .transparent(false)
@@ -167,10 +170,27 @@ pub fn show_capture_toast_window(app: &AppHandle, payload: ToastCapturePayload) 
     let _ = win.set_always_on_top(true);
     let _ = win.show();
     force_show_noactivate(&win);
-    if let Err(e) = app.emit_to(label.as_str(), "toast-capture-ready", &payload) {
+    if let Err(e) = app.emit_to(label.as_str(), ready_event, payload) {
         eprintln!("[snapclip] {} payload emit failed: {}", label, e);
     }
     Ok(())
+}
+
+pub fn show_capture_toast_window(app: &AppHandle, payload: ToastCapturePayload) -> Result<(), String> {
+    if let Some(state) = app.try_state::<SnapClipState>() {
+        if let Ok(mut guard) = state.pending_toast.lock() {
+            *guard = Some(payload.clone());
+        }
+    }
+    show_popup(
+        app,
+        CAPTURE_TOAST_LABEL_PREFIX,
+        "index.html?view=toast",
+        "SnapClip Preview",
+        (TOAST_WIDTH, TOAST_HEIGHT),
+        "toast-capture-ready",
+        &payload,
+    )
 }
 
 pub fn hide_capture_toast_window(app: &AppHandle) {
@@ -184,36 +204,15 @@ pub fn show_micro_toast_window(app: &AppHandle, payload: MicroToastPayload) -> R
             *guard = Some(payload.clone());
         }
     }
-
-    let (x, y) = primary_logical_position_for_size(app, MICRO_TOAST_WIDTH, MICRO_TOAST_HEIGHT);
-
-    destroy_toast_family(app, MICRO_TOAST_LABEL_PREFIX);
-    let label = next_toast_label(MICRO_TOAST_LABEL_PREFIX);
-
-    let win = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html?view=micro-toast".into()))
-        .title("SnapClip Notice")
-        .background_color(tauri::window::Color(0x11, 0x11, 0x16, 0xFF))
-        .inner_size(MICRO_TOAST_WIDTH as f64, MICRO_TOAST_HEIGHT as f64)
-        .position(x as f64, y as f64)
-        .decorations(false)
-        .transparent(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .resizable(false)
-        .focused(false)
-        .shadow(true)
-        .visible(true)
-        .build()
-        .map_err(|e| format!("Failed to create {} window: {}", label, e))?;
-
-    let _ = win.set_skip_taskbar(true);
-    let _ = win.set_always_on_top(true);
-    let _ = win.show();
-    force_show_noactivate(&win);
-    if let Err(e) = app.emit_to(label.as_str(), "micro-toast-ready", &payload) {
-        eprintln!("[snapclip] {} payload emit failed: {}", label, e);
-    }
-    Ok(())
+    show_popup(
+        app,
+        MICRO_TOAST_LABEL_PREFIX,
+        "index.html?view=micro-toast",
+        "SnapClip Notice",
+        (MICRO_TOAST_WIDTH, MICRO_TOAST_HEIGHT),
+        "micro-toast-ready",
+        &payload,
+    )
 }
 
 pub fn hide_micro_toast_window(app: &AppHandle) {

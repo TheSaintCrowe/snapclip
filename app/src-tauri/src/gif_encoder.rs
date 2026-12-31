@@ -319,7 +319,7 @@ fn find_redraw(shown: &mut Vec<u8>, current: &[u8], w: usize, t_ms: u32, toleran
         if !first && shown[row.clone()] == current[row.clone()] {
             continue;
         }
-        let pairs = shown[row.clone()].chunks_exact(3).zip(current[row].chunks_exact(3));
+        let pairs = shown[row.clone()].as_chunks::<3>().0.iter().zip(current[row].as_chunks::<3>().0.iter());
         for (x, (a, b)) in pairs.enumerate() {
             if differs(a, b) {
                 left = left.min(x);
@@ -379,7 +379,7 @@ fn make_palette(chunk: &[Redraw]) -> Vec<[u8; 3]> {
         .collect();
     let left = TRANSPARENT as usize - palette.len();
     let averaged = color_quant::NeuQuant::new(3, left, &rest).color_map_rgb();
-    palette.extend(averaged.chunks_exact(3).map(|c| [c[0], c[1], c[2]]));
+    palette.extend(averaged.as_chunks::<3>().0.iter().map(|c| [c[0], c[1], c[2]]));
     palette
 }
 
@@ -526,7 +526,7 @@ mod tests {
         let want = video(240, 160, 4);
         let off: u64 = picture
             .pixels()
-            .zip(want.chunks_exact(3))
+            .zip(want.as_chunks::<3>().0.iter())
             .map(|(p, w)| (0..3).map(|c| p[c].abs_diff(w[c]) as u64).sum::<u64>())
             .sum();
         let average = off as f64 / want.len() as f64;

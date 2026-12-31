@@ -15,7 +15,7 @@ import type {
   ToastCapturePayload,
 } from "../types/snapclip";
 
-export interface RedactionPayload {
+interface RedactionPayload {
   x: number;
   y: number;
   width: number;
@@ -32,7 +32,7 @@ export async function deleteHistoryItem(id: string): Promise<boolean> {
   return invoke<boolean>("remove_history_item", { id });
 }
 
-export interface HistoryCapturePayload {
+interface HistoryCapturePayload {
   id: string;
   filename: string;
   filePath: string;
@@ -176,10 +176,6 @@ export async function getPendingMicroToast(): Promise<MicroToastPayload | null> 
   return invoke<MicroToastPayload | null>("get_pending_micro_toast");
 }
 
-export async function showMicroToast(payload: MicroToastPayload): Promise<void> {
-  await invoke("show_micro_toast", { payload });
-}
-
 export async function dismissMicroToast(): Promise<void> {
   await invoke("dismiss_micro_toast");
 }
@@ -210,6 +206,31 @@ export async function closeWindow(): Promise<void> {
   await invoke("hide_to_tray");
 }
 
+/** Runs for Alt+F4 and the taskbar's Close. The window stays open unless the handler closes it. */
+export function onCloseRequest(handler: () => void): () => void {
+  let stopped = false;
+  let unlisten: (() => void) | null = null;
+  void getCurrentWindow()
+    .onCloseRequested((event) => {
+      event.preventDefault();
+      if (!stopped) handler();
+    })
+    .then((stop) => {
+      if (stopped) stop();
+      else unlisten = stop;
+    });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
+}
+
+/** Brings a minimized window back, so a question asked in it can be seen. */
+export async function revealWindow(): Promise<void> {
+  await getCurrentWindow().unminimize();
+  await getCurrentWindow().setFocus();
+}
+
 export async function getPendingToastCapture(): Promise<ToastCapturePayload | null> {
   return invoke<ToastCapturePayload | null>("get_pending_toast_capture");
 }
@@ -234,7 +255,7 @@ export async function pickSavePath(defaultName: string, ext: "png" | "gif"): Pro
   return typeof chosen === "string" ? chosen : null;
 }
 
-export interface PendingMainIntent {
+interface PendingMainIntent {
   openCapture?: ToastCapturePayload | null;
   openView?: string | null;
 }

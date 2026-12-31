@@ -74,11 +74,11 @@ unsafe fn draw_pill(st: &OverlayState, x: i32, y: i32, w: i32, h: i32, text: &st
     let rect = RECT { left: x, top: y, right: x + w, bottom: y + h };
     let fill_brush = CreateSolidBrush(0x0015_1212);
     FillRect(st.back_dc, &rect, fill_brush);
-    DeleteObject(fill_brush as *mut c_void);
+    DeleteObject(fill_brush);
     draw_frame(st.back_dc, x, y, w, h, 0x002F_2828);
 
     let old_font = if !st.font.is_null() {
-        SelectObject(st.back_dc, st.font as *mut c_void)
+        SelectObject(st.back_dc, st.font)
     } else {
         std::ptr::null_mut()
     };
@@ -100,12 +100,12 @@ unsafe fn draw_pill(st: &OverlayState, x: i32, y: i32, w: i32, h: i32, text: &st
 
 unsafe fn draw_frame(dc: HDC, x: i32, y: i32, w: i32, h: i32, color: u32) {
     let pen = CreatePen(PS_SOLID, 1, color);
-    let old_pen = SelectObject(dc, pen as *mut c_void);
+    let old_pen = SelectObject(dc, pen);
     let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     Rectangle(dc, x, y, x + w, y + h);
     SelectObject(dc, old_brush);
     SelectObject(dc, old_pen);
-    DeleteObject(pen as *mut c_void);
+    DeleteObject(pen);
 }
 
 fn pill_width(text: &str) -> i32 {
@@ -138,7 +138,7 @@ unsafe fn draw_loupe(st: &OverlayState) {
     let back = CreateSolidBrush(0x0015_1212);
     let whole = RECT { left: x, top: y, right: x + width, bottom: y + SIZE };
     FillRect(st.back_dc, &whole, back);
-    DeleteObject(back as *mut c_void);
+    DeleteObject(back);
     for row in 0..CELLS {
         for col in 0..CELLS {
             let (px, py) = (st.cur_x + col - CELLS / 2, st.cur_y + row - CELLS / 2);
@@ -151,7 +151,7 @@ unsafe fn draw_loupe(st: &OverlayState) {
                 bottom: y + (row + 1) * CELL,
             };
             FillRect(st.back_dc, &cell, brush);
-            DeleteObject(brush as *mut c_void);
+            DeleteObject(brush);
         }
     }
     let mid = CELLS / 2 * CELL;
@@ -168,22 +168,22 @@ impl Drop for OverlayState {
                 DeleteDC(self.bright_dc);
             }
             if !self.bright_bm.is_null() {
-                DeleteObject(self.bright_bm as *mut c_void);
+                DeleteObject(self.bright_bm);
             }
             if !self.dim_dc.is_null() {
                 DeleteDC(self.dim_dc);
             }
             if !self.dim_bm.is_null() {
-                DeleteObject(self.dim_bm as *mut c_void);
+                DeleteObject(self.dim_bm);
             }
             if !self.back_dc.is_null() {
                 DeleteDC(self.back_dc);
             }
             if !self.back_bm.is_null() {
-                DeleteObject(self.back_bm as *mut c_void);
+                DeleteObject(self.back_bm);
             }
             if !self.font.is_null() {
-                DeleteObject(self.font as *mut c_void);
+                DeleteObject(self.font);
             }
         }
     }
@@ -226,14 +226,14 @@ unsafe fn create_dib_from_rgba(
     let raw = img.as_raw();
     let dst = std::slice::from_raw_parts_mut(bits as *mut u8, raw.len());
     if dimmed {
-        for (src_px, dst_px) in raw.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+        for (src_px, dst_px) in raw.as_chunks::<4>().0.iter().zip(dst.as_chunks_mut::<4>().0.iter_mut()) {
             dst_px[0] = dim_rgb_55(src_px[2]);
             dst_px[1] = dim_rgb_55(src_px[1]);
             dst_px[2] = dim_rgb_55(src_px[0]);
             dst_px[3] = 255;
         }
     } else {
-        for (src_px, dst_px) in raw.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+        for (src_px, dst_px) in raw.as_chunks::<4>().0.iter().zip(dst.as_chunks_mut::<4>().0.iter_mut()) {
             dst_px[0] = src_px[2];
             dst_px[1] = src_px[1];
             dst_px[2] = src_px[0];
@@ -241,7 +241,7 @@ unsafe fn create_dib_from_rgba(
         }
     }
 
-    SelectObject(dc, hbm as *mut c_void);
+    SelectObject(dc, hbm);
     Ok((dc, hbm))
 }
 
@@ -416,7 +416,7 @@ pub fn run_overlay(
             let (dim_dc, dim_bm) = create_dib_from_rgba(screen_dc, &frozen, kind == OverlayKind::Region)
                 .inspect_err(|_| {
                     DeleteDC(bright_dc);
-                    DeleteObject(bright_bm as *mut c_void);
+                    DeleteObject(bright_bm);
                     ReleaseDC(std::ptr::null_mut(), screen_dc);
                 })?;
 
@@ -428,15 +428,15 @@ pub fn run_overlay(
                     DeleteDC(back_dc);
                 }
                 if !back_bm.is_null() {
-                    DeleteObject(back_bm as *mut c_void);
+                    DeleteObject(back_bm);
                 }
                 DeleteDC(bright_dc);
-                DeleteObject(bright_bm as *mut c_void);
+                DeleteObject(bright_bm);
                 DeleteDC(dim_dc);
-                DeleteObject(dim_bm as *mut c_void);
+                DeleteObject(dim_bm);
                 return Err("Failed to allocate overlay backbuffer".to_string());
             }
-            SelectObject(back_dc, back_bm as *mut c_void);
+            SelectObject(back_dc, back_bm);
 
             let font_name = to_wide("Consolas");
             let font = CreateFontW(-13, 0, 0, 0, 600, 0, 0, 0, 0, 0, 0, 0, 0, font_name.as_ptr());

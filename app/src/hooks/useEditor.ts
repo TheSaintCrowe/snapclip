@@ -17,6 +17,27 @@ interface EditorSnapshot {
   annotations: AnnotationItem[];
 }
 
+/** What a picture looked like when it was opened, copied or saved. */
+interface PictureState {
+  opening: number;
+  dataUrl: string;
+  annotations: AnnotationItem[];
+  cropBox: CropBox | null;
+  frame: StudioFrameConfig;
+}
+
+/** A frame that is switched off changes nothing in the picture, whatever its settings say. */
+function frameKey(frame: StudioFrameConfig): string {
+  return frame.enabled ? JSON.stringify(frame) : "";
+}
+
+function differs(now: PictureState, saved: PictureState): boolean {
+  if (now.dataUrl !== saved.dataUrl) return true;
+  if (frameKey(now.frame) !== frameKey(saved.frame)) return true;
+  if (now.cropBox && JSON.stringify(now.cropBox) !== JSON.stringify(saved.cropBox)) return true;
+  return JSON.stringify(now.annotations) !== JSON.stringify(saved.annotations);
+}
+
 export function useEditor(showToast: (message: string) => void) {
   const [capture, setCapture] = useState<ActiveCapture | null>(null);
   const [annotations, setAnnotations] = useState<AnnotationItem[]>([]);
@@ -25,6 +46,37 @@ export function useEditor(showToast: (message: string) => void) {
   const [cropBox, setCropBox] = useState<CropBox | null>(null);
   const [frameConfig, setFrameConfig] = useState<StudioFrameConfig>(DEFAULT_STUDIO_FRAME);
   const decoded = useRef<{ img: HTMLImageElement; url: string } | null>(null);
+
+  // Refs, so that late callbacks (a delayed capture, a slow file load) see the latest edits.
+  const opening = useRef(0);
+  const saved = useRef<PictureState | null>(null);
+  const current = useRef<PictureState | null>(null);
+  const latestFrame = useRef(frameConfig);
+  latestFrame.current = frameConfig;
+  current.current =
+    capture?.kind === "png"
+      ? { opening: opening.current, dataUrl: capture.dataUrl, annotations, cropBox, frame: frameConfig }
+      : null;
+
+  const hasUnsavedEdits = useCallback(
+    () => current.current !== null && saved.current !== null && differs(current.current, saved.current),
+    []
+  );
+
+  /** Take this before exporting, and hand it to markSaved once the export has worked. */
+  const pictureState = useCallback(() => current.current, []);
+
+  const markSaved = useCallback((exported: PictureState | null) => {
+    // Ignore an export that finishes after another picture was opened.
+    if (exported && exported.opening === opening.current) saved.current = exported;
+  }, []);
+
+  /** The frame a picture opens with, which is not an edit. */
+  const openWithFrame = useCallback((frame: StudioFrameConfig) => {
+    latestFrame.current = frame;
+    setFrameConfig(frame);
+    if (saved.current) saved.current = { ...saved.current, frame };
+  }, []);
 
   const rememberImage = useCallback((img: HTMLImageElement, url: string) => {
     decoded.current = { img, url };
@@ -44,6 +96,10 @@ export function useEditor(showToast: (message: string) => void) {
   );
 
   const open = useCallback((next: ActiveCapture | null) => {
+    opening.current += 1;
+    saved.current = next
+      ? { opening: opening.current, dataUrl: next.dataUrl, annotations: [], cropBox: null, frame: latestFrame.current }
+      : null;
     setCapture(next);
     setAnnotations([]);
     setUndoStack([]);
@@ -158,5 +214,9 @@ export function useEditor(showToast: (message: string) => void) {
     rotate,
     flatten,
     rememberImage,
+    hasUnsavedEdits,
+    pictureState,
+    markSaved,
+    openWithFrame,
   };
 }

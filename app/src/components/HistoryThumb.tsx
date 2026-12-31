@@ -20,12 +20,12 @@ export function evictHistoryThumbnail(id: string) {
   inflight.delete(id);
 }
 
-function fetchThumb(id: string, maxPx: number): Promise<string> {
+function fetchThumb(id: string): Promise<string> {
   const cached = thumbCache.get(id);
   if (cached) return Promise.resolve(cached);
   const pending = inflight.get(id);
   if (pending) return pending;
-  const p = loadHistoryThumbnail(id, maxPx)
+  const p = loadHistoryThumbnail(id)
     .then((url) => {
       if (!url || !url.startsWith("data:image/")) throw new Error("Empty thumbnail");
       cachePut(id, url);
@@ -38,19 +38,7 @@ function fetchThumb(id: string, maxPx: number): Promise<string> {
   return p;
 }
 
-interface HistoryThumbProps {
-  item: HistoryItem;
-  maxPx?: number;
-  className?: string;
-  imgClassName?: string;
-}
-
-export function HistoryThumb({
-  item,
-  maxPx = 200,
-  className = "",
-  imgClassName = "w-full h-full object-cover",
-}: HistoryThumbProps) {
+export function HistoryThumb({ item }: { item: HistoryItem }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [url, setUrl] = useState<string | null>(() => thumbCache.get(item.id) ?? null);
   const [failed, setFailed] = useState(false);
@@ -65,7 +53,7 @@ export function HistoryThumb({
     }
     setUrl(null);
     const start = () => {
-      fetchThumb(item.id, maxPx)
+      fetchThumb(item.id)
         .then((u) => {
           if (!cancelled) setUrl(u);
         })
@@ -94,14 +82,14 @@ export function HistoryThumb({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [item.id, maxPx]);
+  }, [item.id]);
 
   return (
     <div
       ref={hostRef}
       data-testid="history-thumb"
       data-thumb-state={url ? "loaded" : failed ? "missing" : "loading"}
-      className={"w-full h-full flex items-center justify-center " + className}
+      className="w-full h-full flex items-center justify-center"
     >
       {url ? (
         <img
@@ -109,7 +97,7 @@ export function HistoryThumb({
           alt={item.filename}
           draggable={false}
           decoding="async"
-          className={imgClassName}
+          className="w-full h-full object-cover"
           onError={() => {
             evictHistoryThumbnail(item.id);
             setUrl(null);

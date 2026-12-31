@@ -186,7 +186,6 @@ pub fn run() {
             commands::settings::get_refused_hotkeys,
             commands::screen_tools::run_ocr_capture,
             commands::popups::get_pending_micro_toast,
-            commands::popups::show_micro_toast,
             commands::popups::dismiss_micro_toast,
             commands::capture::start_scroll_capture,
         ])

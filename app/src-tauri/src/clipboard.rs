@@ -78,7 +78,6 @@ unsafe fn open_clipboard_with_retry() -> Result<(), String> {
 
 #[cfg(windows)]
 unsafe fn set_clipboard_bytes(format: u32, bytes: &[u8], label: &str) -> Result<(), String> {
-    use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{GetLastError, GlobalFree};
     use windows_sys::Win32::System::DataExchange::SetClipboardData;
     use windows_sys::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
@@ -96,7 +95,7 @@ unsafe fn set_clipboard_bytes(format: u32, bytes: &[u8], label: &str) -> Result<
     std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr, bytes.len());
     GlobalUnlock(hmem);
 
-    let res = SetClipboardData(format, hmem as *mut c_void);
+    let res = SetClipboardData(format, hmem);
     if res.is_null() {
         let err = GetLastError();
         GlobalFree(hmem);

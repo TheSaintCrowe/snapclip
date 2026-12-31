@@ -60,6 +60,7 @@ fn apply_blackout(img: &mut RgbaImage, x0: u32, y0: u32, x1: u32, y1: u32) {
     }
 }
 
+#[allow(clippy::manual_checked_ops)]
 fn apply_block_pixelate(img: &mut RgbaImage, x0: u32, y0: u32, x1: u32, y1: u32, block: u32) {
     let mut by = y0;
     while by < y1 {

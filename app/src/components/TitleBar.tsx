@@ -1,5 +1,5 @@
 import { History, Minus, Settings, Square, X } from "lucide-react";
-import { closeWindow, minimizeWindow, toggleMaximizeWindow } from "../api/bridge";
+import { minimizeWindow, toggleMaximizeWindow } from "../api/bridge";
 
 interface TitleBarProps {
   titleText: string;
@@ -8,6 +8,7 @@ interface TitleBarProps {
   settingsOpen: boolean;
   onToggleHistory: () => void;
   onToggleSettings: () => void;
+  onClose: () => void;
 }
 
 export function TitleBar({
@@ -17,6 +18,7 @@ export function TitleBar({
   settingsOpen,
   onToggleHistory,
   onToggleSettings,
+  onClose,
 }: TitleBarProps) {
   return (
     <header
@@ -94,7 +96,7 @@ export function TitleBar({
         </button>
         <button
           type="button"
-          onClick={() => void closeWindow()}
+          onClick={onClose}
           title="Hide to background"
           aria-label="Hide to background"
           className="h-6 w-7 rounded flex items-center justify-center text-[#8E939E] hover:text-white hover:bg-[#DC2626] transition-colors"

@@ -33,7 +33,7 @@ interface ShortcutActions {
 export function useShortcuts(actions: ShortcutActions) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
+      if (isTyping(e.target) || document.querySelector("[data-blocks-shortcuts]")) return;
       if (e.key === "Escape") {
         actions.onEscape();
         return;

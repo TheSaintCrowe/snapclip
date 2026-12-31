@@ -413,7 +413,6 @@ pub fn place_bar(area: &CaptureRect, bar: (i32, i32), screen: (i32, i32, i32, i3
 mod frame {
     use super::{is, Control};
     use crate::capture::{enable_dpi_awareness, CaptureRect};
-    use std::ffi::c_void;
     use std::sync::Arc;
     use windows_sys::Win32::Graphics::Gdi::{
         CombineRgn, CreateRectRgn, CreateSolidBrush, DeleteObject, SetWindowRgn, RGN_DIFF,
@@ -443,7 +442,7 @@ mod frame {
         wc.lpszClassName = class.as_ptr();
         wc.hbrBackground = CreateSolidBrush(0x0044_44EF);
         if RegisterClassW(&wc) == 0 {
-            DeleteObject(wc.hbrBackground as *mut c_void);
+            DeleteObject(wc.hbrBackground);
         }
         let (w, h) = (area.width as i32 + 2 * LINE, area.height as i32 + 2 * LINE);
         let hwnd = CreateWindowExW(
@@ -468,7 +467,7 @@ mod frame {
         let outline = CreateRectRgn(0, 0, w, h);
         let hole = CreateRectRgn(LINE, LINE, w - LINE, h - LINE);
         CombineRgn(outline, outline, hole, RGN_DIFF);
-        DeleteObject(hole as *mut c_void);
+        DeleteObject(hole);
         SetWindowRgn(hwnd, outline, 0);
         ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         let mut msg: MSG = std::mem::zeroed();

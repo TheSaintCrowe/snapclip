@@ -6,22 +6,26 @@ import { GifViewer } from "./components/GifViewer";
 import { VideoViewer } from "./components/VideoViewer";
 import { RecordBar } from "./components/RecordBar";
 import { HistoryDrawer } from "./components/HistoryDrawer";
+import { UnsavedDialog } from "./components/editor/UnsavedDialog";
 import { SettingsView } from "./components/SettingsView";
 import { CaptureToast } from "./components/CaptureToast";
 import { MicroToast } from "./components/MicroToast";
 import { PinnedWindow } from "./components/PinnedWindow";
 import {
   captureScreen,
+  closeWindow,
   copyHistoryFile,
   createPinWindow,
   deleteHistoryItem,
   exportAnnotatedPng,
   listHistoryItems,
   loadHistoryCapture,
+  onCloseRequest,
   onNativeEvent,
   pickSavePath,
   quitApp,
   revealInExplorer,
+  revealWindow,
   runColorPick,
   runOcrCapture,
   saveCaptureFromToast,
@@ -73,6 +77,7 @@ function MainApp() {
   const { toast, showToast } = useToast();
   const editor = useEditor(showToast);
   const { capture, open, setCapture, setFrameConfig, rememberImage, flatten } = editor;
+  const { hasUnsavedEdits, pictureState, markSaved, openWithFrame } = editor;
   const { settings, delaySecs, reloadSettings, ...settingsActions } = useAppSettings(showToast);
 
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -95,14 +100,39 @@ function MainApp() {
     return () => window.removeEventListener("focus", refreshHistory);
   }, [refreshHistory]);
 
-  const openInEditor = useCallback(
-    (next: ActiveCapture) => {
-      open(next);
-      setGifSource(null);
-      setSettingsOpen(false);
-      setHistoryOpen(false);
+  // What to do once the user has answered "Save your edits?".
+  const [waiting, setWaiting] = useState<{ run: () => void } | null>(null);
+
+  // Set by the editor while its text box is open. Closes the box; true if that changed the picture.
+  const commitTextRef = useRef<(() => boolean) | null>(null);
+
+  /** Runs `action`, which replaces or closes the picture, asking first if that would lose edits. */
+  const guard = useCallback(
+    (action: () => void) => {
+      // Text still in the Add Text box goes onto the picture first, so it counts and gets saved.
+      const addedText = commitTextRef.current?.() ?? false;
+      if (!addedText && !hasUnsavedEdits()) {
+        setWaiting(null);
+        action();
+        return;
+      }
+      setWaiting({ run: action });
+      revealWindow().catch(() => {});
     },
-    [open]
+    [hasUnsavedEdits]
+  );
+
+  const openInEditor = useCallback(
+    (next: ActiveCapture, afterOpen?: () => void) => {
+      guard(() => {
+        open(next);
+        setGifSource(null);
+        setSettingsOpen(false);
+        setHistoryOpen(false);
+        afterOpen?.();
+      });
+    },
+    [guard, open]
   );
 
   const openImageFile = useCallback(
@@ -114,20 +144,22 @@ function MainApp() {
       try {
         const dataUrl = await readAsDataUrl(file);
         const img = await loadImage(dataUrl);
-        open({
-          name: file.name || fallbackName,
-          width: img.width,
-          height: img.height,
-          byteSize: file.size,
-          dataUrl,
-          kind: "png",
+        guard(() => {
+          open({
+            name: file.name || fallbackName,
+            width: img.width,
+            height: img.height,
+            byteSize: file.size,
+            dataUrl,
+            kind: "png",
+          });
+          setSettingsOpen(false);
         });
-        setSettingsOpen(false);
       } catch {
         showToast("That image could not be opened");
       }
     },
-    [open, showToast]
+    [guard, open, showToast]
   );
 
   const announcePaste = useCallback(() => showToast("Image pasted into editor"), [showToast]);
@@ -137,6 +169,7 @@ function MainApp() {
     if (!capture) return;
     try {
       if (capture.kind === "png") {
+        const exported = pictureState();
         const flattened = await flatten(capture);
         const result = await exportAnnotatedPng({
           pngBase64: pngBase64(flattened.dataUrl),
@@ -145,6 +178,7 @@ function MainApp() {
           saveToHistory: false,
         });
         if (!result.copied) throw new Error("Windows did not take the picture");
+        markSaved(exported);
         showToast("Copied PNG to clipboard");
       } else {
         if (!capture.path) return;
@@ -156,20 +190,22 @@ function MainApp() {
       setCopiedFlash(false);
       showToast(`Copy failed: ${String(err)}`);
     }
-  }, [capture, flatten, showToast]);
+  }, [capture, flatten, markSaved, pictureState, showToast]);
 
-  const handleSave = useCallback(async () => {
-    if (!capture) return;
+  /** True only when a PNG really was written. */
+  const handleSave = useCallback(async (): Promise<boolean> => {
+    if (!capture) return false;
     try {
       if (capture.kind !== "png") {
         if (capture.id && (await saveCaptureFromToast(capture.id))) {
           showToast(capture.kind === "gif" ? "Saved GIF" : "Saved video");
         }
-        return;
+        return false;
       }
+      const exported = pictureState();
       const flattened = await flatten(capture);
       const destPath = await pickSavePath(capture.name, "png");
-      if (!destPath) return;
+      if (!destPath) return false;
       await exportAnnotatedPng({
         pngBase64: pngBase64(flattened.dataUrl),
         redactions: [],
@@ -177,12 +213,15 @@ function MainApp() {
         saveToHistory: true,
         destPath,
       });
-      setHistoryItems(await listHistoryItems());
+      markSaved(exported);
+      refreshHistory();
       showToast("Saved PNG");
+      return true;
     } catch (err) {
       showToast(`Save failed: ${String(err)}`);
+      return false;
     }
-  }, [capture, flatten, showToast]);
+  }, [capture, flatten, markSaved, pictureState, refreshHistory, showToast]);
 
   const handleOpenHistoryItem = useCallback(
     async (item: HistoryItem) => {
@@ -191,8 +230,7 @@ function MainApp() {
         const loaded = await loadHistoryCapture(item.id);
         const img = await loadImage(loaded.dataUrl);
         if (request !== latestHistoryOpen.current) return;
-        rememberImage(img, loaded.dataUrl);
-        openInEditor({
+        const next: ActiveCapture = {
           id: loaded.id,
           path: loaded.filePath,
           name: loaded.filename,
@@ -201,8 +239,11 @@ function MainApp() {
           byteSize: loaded.byteSize,
           dataUrl: loaded.dataUrl,
           kind: loaded.kind,
+        };
+        openInEditor(next, () => {
+          rememberImage(img, loaded.dataUrl);
+          openWithFrame(DEFAULT_STUDIO_FRAME);
         });
-        setFrameConfig(DEFAULT_STUDIO_FRAME);
       } catch (err) {
         if (request !== latestHistoryOpen.current) return;
         const reason = String(err).replace(/^Error:\s*/, "");
@@ -210,7 +251,7 @@ function MainApp() {
         refreshHistory();
       }
     },
-    [openInEditor, refreshHistory, rememberImage, setFrameConfig, showToast]
+    [openInEditor, openWithFrame, refreshHistory, rememberImage, showToast]
   );
 
   const openResult = useCallback(
@@ -330,7 +371,15 @@ function MainApp() {
     }
   }, [capture, flatten, pinned, showToast]);
 
-  const closeCapture = useCallback(() => open(null), [open]);
+  const closeCapture = useCallback(() => guard(() => open(null)), [guard, open]);
+
+  const askThenCloseWindow = useCallback(
+    () => guard(() => void closeWindow().catch((err) => showToast(`Couldn't close: ${String(err)}`))),
+    [guard, showToast]
+  );
+  useEffect(() => onCloseRequest(askThenCloseWindow), [askThenCloseWindow]);
+
+  const keepEditing = useCallback(() => setWaiting(null), []);
 
   const revealFile = useCallback(
     (path: string | undefined) => {
@@ -364,6 +413,7 @@ function MainApp() {
         settingsOpen={settingsOpen}
         onToggleHistory={() => setHistoryOpen((o) => !o)}
         onToggleSettings={() => setSettingsOpen((o) => !o)}
+        onClose={askThenCloseWindow}
       />
 
       {settingsOpen ? (
@@ -423,6 +473,7 @@ function MainApp() {
           pinned={pinned}
           copiedFlash={copiedFlash}
           frameConfig={editor.frameConfig}
+          commitTextRef={commitTextRef}
           onFrameConfigChange={setFrameConfig}
           onToolChange={setActiveTool}
           onAnnotationsChange={editor.changeAnnotations}
@@ -472,6 +523,24 @@ function MainApp() {
         }}
         onRevealFile={(item) => revealFile(item.path)}
       />
+
+      {waiting && (
+        <UnsavedDialog
+          onSave={() => {
+            const { run } = waiting;
+            setWaiting(null);
+            void handleSave().then((didSave) => {
+              if (didSave) run();
+            });
+          }}
+          onDiscard={() => {
+            const { run } = waiting;
+            setWaiting(null);
+            run();
+          }}
+          onKeepEditing={keepEditing}
+        />
+      )}
 
       {toast && (
         <div

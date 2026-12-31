@@ -42,6 +42,7 @@ pub enum CaptureMode {
     Monitor,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn clamp_rect_to_bounds(
     left: i32,
     top: i32,
@@ -289,7 +290,7 @@ mod platform {
                 return Err("Win32 CreateCompatibleBitmap failed".to_string());
             }
 
-            let old = SelectObject(mem_dc, hbm as *mut c_void);
+            let old = SelectObject(mem_dc, hbm);
             let blt_ok = BitBlt(mem_dc, 0, 0, w, h, screen_dc, rect.x, rect.y, SRCCOPY | CAPTUREBLT);
 
             let mut bmi: BITMAPINFO = std::mem::zeroed();
@@ -316,7 +317,7 @@ mod platform {
             };
 
             SelectObject(mem_dc, old);
-            DeleteObject(hbm as *mut c_void);
+            DeleteObject(hbm);
             DeleteDC(mem_dc);
             ReleaseDC(std::ptr::null_mut(), screen_dc);
 
@@ -324,7 +325,7 @@ mod platform {
                 return Err("Win32 BitBlt/GetDIBits failed".to_string());
             }
 
-            for px in bgra.chunks_exact_mut(4) {
+            for px in bgra.as_chunks_mut::<4>().0 {
                 px.swap(0, 2);
                 px[3] = 255;
             }
