@@ -1,16 +1,16 @@
 SnapClip - SOURCE INFO
 ======================
 App:      SnapClip (screenshots, recordings and quick edits for Windows)
-Version:  1.7.6  (matches SnapClip-1.7.6-Setup.exe)
+Version:  1.8.0  (matches SnapClip-1.8.0-Setup.exe)
 Author:   @saint.crowe
-Date:     2026-12-31
+Date:     2027-01-02
 
-What changed in 1.7.6:
-  - SnapClip asks before unsaved edits are thrown away: Save, Discard or Keep editing.
-  - Behind-the-scenes cleanup.
+What changed in 1.8.0:
+  - Trim a recording: cut off the start or end and save it as a new video, with sound.
+    The original stays as it was.
 
 SHA-256 fingerprints:
-  SnapClip-1.7.6-Setup.exe  448f93f7fae2ad632163c7edc2257f17ef3d0060878ac78970a95e9a5eb4afb8
-  snapclip.exe  9b7d0f018f114597a3c118c46c5f0d16eaa574ab077bcf6f6ec75a23c17e3e15
+  SnapClip-1.8.0-Setup.exe  8764d7732059754a7e4e878a899b46f5a83ec1d0ed3f634d1e1b4be79a7bb1d3
+  snapclip.exe  a1f83e6d46c699e0af81f1d3234b9df186a9d169d0b1ee68705389693e715441
 
 To build: run build.ps1. Older changes are in CHANGELOG.md.
