@@ -1,6 +1,6 @@
 [package]
 name = "snapclip"
-version = "1.7.5"
+version = "1.7.6"
 description = "Screenshots, recordings and quick edits for Windows"
 authors = ["TheSaintCrowe"]
 edition = "2021"

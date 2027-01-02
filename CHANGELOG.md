@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.6
+- SnapClip asks before unsaved edits are thrown away: Save, Discard or Keep editing.
+- Behind-the-scenes cleanup.
+
 ## 1.7.5
 - Code split into smaller files with clearer names. The app works the same as before.
 - Settings shows the right version number.

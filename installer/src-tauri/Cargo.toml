@@ -1,6 +1,6 @@
 [package]
 name = "snapclip-installer"
-version = "1.7.5"
+version = "1.7.6"
 description = "SnapClip setup"
 authors = ["TheSaintCrowe"]
 edition = "2021"
