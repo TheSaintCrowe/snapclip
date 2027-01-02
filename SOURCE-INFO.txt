@@ -1,0 +1,16 @@
+SnapClip - SOURCE INFO
+======================
+App:      SnapClip (screenshots, recordings and quick edits for Windows)
+Version:  1.7.6  (matches SnapClip-1.7.6-Setup.exe)
+Author:   @saint.crowe
+Date:     2026-12-31
+
+What changed in 1.7.6:
+  - SnapClip asks before unsaved edits are thrown away: Save, Discard or Keep editing.
+  - Behind-the-scenes cleanup.
+
+SHA-256 fingerprints:
+  SnapClip-1.7.6-Setup.exe  448f93f7fae2ad632163c7edc2257f17ef3d0060878ac78970a95e9a5eb4afb8
+  snapclip.exe  9b7d0f018f114597a3c118c46c5f0d16eaa574ab077bcf6f6ec75a23c17e3e15
+
+To build: run build.ps1. Older changes are in CHANGELOG.md.
