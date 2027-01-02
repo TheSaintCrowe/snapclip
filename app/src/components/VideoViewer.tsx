@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FolderOpen, ImagePlay, Pause, Play, Volume2, VolumeX } from "lucide-react";
+import { Download, FolderOpen, ImagePlay, Pause, Play, Scissors, Volume2, VolumeX } from "lucide-react";
 import {
   cancelGifExport,
+  cancelTrimExport,
   exportGif,
+  exportTrim,
   fileUrl,
   onNativeEvent,
   type CaptureResult,
@@ -12,7 +14,7 @@ import { formatTime } from "../utils/time";
 import { ViewerBar } from "./ViewerBar";
 
 const MAX_GIF_S = 60;
-const MIN_GIF_S = 0.3;
+const MIN_PART_S = 0.3;
 const FIRST_GIF_S = 10;
 
 interface VideoViewerProps {
@@ -25,10 +27,12 @@ interface VideoViewerProps {
   onReveal: () => void;
   onSaveSettings: (next: AppSettings) => unknown;
   onGifMade: (res: CaptureResult) => void;
+  onTrimMade: (res: CaptureResult) => void;
   onError: (message: string) => void;
 }
 
 type Part = [number, number];
+type Mode = "gif" | "trim";
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -42,6 +46,7 @@ export function VideoViewer({
   onReveal,
   onSaveSettings,
   onGifMade,
+  onTrimMade,
   onError,
 }: VideoViewerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -52,19 +57,21 @@ export function VideoViewer({
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [part, setPart] = useState<Part | null>(null);
+  // Which of the two the handles are for, while `part` is set.
+  const [mode, setMode] = useState<Mode>("gif");
   const [progress, setProgress] = useState<string | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
     mounted.current = true;
     if (capture.path) void fileUrl(capture.path).then((url) => mounted.current && setSrc(url));
-    const stop = onNativeEvent<string>("snapclip:gif-progress", (text) =>
-      setProgress((old) => (old === null ? null : text))
-    );
+    const show = (text: string) => setProgress((old) => (old === null ? null : text));
+    const stops = ["snapclip:gif-progress", "snapclip:trim-progress"].map((name) => onNativeEvent(name, show));
     return () => {
       mounted.current = false;
-      stop();
+      stops.forEach((stop) => stop());
       void cancelGifExport();
+      void cancelTrimExport();
     };
   }, [capture.path]);
 
@@ -133,36 +140,45 @@ export function VideoViewer({
     move(at(e.clientX));
   };
 
+  const longest = mode === "gif" ? MAX_GIF_S : Infinity;
   const moveStart = (at: number) =>
     setPart((p) => {
       if (!p) return p;
-      const start = clamp(at, 0, p[1] - MIN_GIF_S);
+      const start = clamp(at, 0, p[1] - MIN_PART_S);
       seek(start);
-      return [start, Math.min(p[1], start + MAX_GIF_S)];
+      return [start, Math.min(p[1], start + longest)];
     });
   const moveEnd = (at: number) =>
     setPart((p) => {
       if (!p) return p;
-      const end = clamp(at, p[0] + MIN_GIF_S, length);
+      const end = clamp(at, p[0] + MIN_PART_S, length);
       seek(Math.max(0, end - 0.05));
-      return [Math.max(p[0], end - MAX_GIF_S), end];
+      return [Math.max(p[0], end - longest), end];
     });
 
   const openGif = () => {
     if (length <= 0) return;
     const start = length <= FIRST_GIF_S ? 0 : clamp(time, 0, length - FIRST_GIF_S);
+    setMode("gif");
     setPart([start, Math.min(length, start + FIRST_GIF_S)]);
   };
 
-  const makeGif = async () => {
+  const openTrim = () => {
+    if (length <= 0) return;
+    setMode("trim");
+    setPart([0, length]);
+  };
+
+  const make = async () => {
     if (!part || !capture.id) return;
     videoRef.current?.pause();
-    setProgress("Reading the video…");
+    setProgress(mode === "gif" ? "Reading the video…" : "Trimming…");
     try {
-      const res = await exportGif(capture.id, Math.round(part[0] * 1000), Math.round(part[1] * 1000));
-      if (mounted.current && res) onGifMade(res);
+      const run = mode === "gif" ? exportGif : exportTrim;
+      const res = await run(capture.id, Math.round(part[0] * 1000), Math.round(part[1] * 1000));
+      if (mounted.current && res) (mode === "gif" ? onGifMade : onTrimMade)(res);
     } catch (err) {
-      if (mounted.current) onError(`The GIF didn't work: ${String(err)}`);
+      if (mounted.current) onError(`${mode === "gif" ? "The GIF" : "Trimming"} didn't work: ${String(err)}`);
     } finally {
       if (mounted.current) setProgress(null);
     }
@@ -185,6 +201,7 @@ export function VideoViewer({
           onSeeked={(e) => !playing && setTime(e.currentTarget.currentTime)}
           onError={() => src && onError("This video can't be played")}
           muted={muted}
+          loop={part !== null}
           className="max-w-full max-h-full object-contain rounded-lg border border-[#26262E] cursor-pointer"
         />
       </div>
@@ -232,7 +249,7 @@ export function VideoViewer({
               ([["start", part[0], moveStart], ["end", part[1], moveEnd]] as const).map(([id, at, move]) => (
                 <div
                   key={id}
-                  data-testid={`gif-${id}`}
+                  data-testid={`${mode}-${id}`}
                   onPointerDown={dragOn(move)}
                   className="absolute top-0 bottom-0 w-3.5 -ml-[7px] rounded-md bg-[#E2E8F0] flex items-center justify-center cursor-ew-resize touch-none"
                   style={{ left: percent(at) }}
@@ -255,55 +272,64 @@ export function VideoViewer({
         </div>
 
         {part && (
-          <div data-testid="gif-panel" className="mt-3 flex items-center gap-4 text-[12px] text-[#A1A6B2]">
+          <div data-testid={`${mode}-panel`} className="mt-3 flex items-center gap-4 text-[12px] text-[#A1A6B2]">
             {progress !== null ? (
-              <span data-testid="gif-progress" className="flex-1 text-[#E2E8F0] tabular-nums">
+              <span data-testid={`${mode}-progress`} className="flex-1 text-[#E2E8F0] tabular-nums">
                 {progress}
               </span>
             ) : (
               <>
                 <span className="tabular-nums">
-                  <span data-testid="gif-length" className="font-semibold text-[#F2F3F5]">
+                  <span data-testid={`${mode}-length`} className="font-semibold text-[#F2F3F5]">
                     {(part[1] - part[0]).toFixed(1)} s
                   </span>{" "}
                   from {formatTime(part[0] * 1000, true)}
                 </span>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    data-testid="gif-discord"
-                    checked={settings.discordGifTarget}
-                    onChange={(e) => void onSaveSettings({ ...settings, discordGifTarget: e.target.checked })}
-                    className="accent-[#E2E8F0] w-3.5 h-3.5 cursor-pointer"
-                  />
-                  <span>Fits Discord (10 MB)</span>
-                </label>
-                <div className="flex items-center gap-2 flex-1">
-                  <span>Smoothness</span>
-                  <div className="flex bg-[#0B0B0D] rounded-full p-0.5 border border-[#24242C]">
-                    {[10, 15, 20].map((fps) => (
-                      <button
-                        key={fps}
-                        type="button"
-                        data-testid={`gif-fps-${fps}`}
-                        onClick={() => void onSaveSettings({ ...settings, defaultGifFps: fps })}
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
-                          settings.defaultGifFps === fps
-                            ? "bg-[#E2E8F0] text-[#0B0B0D]"
-                            : "text-[#9498A0] hover:text-[#F2F3F5]"
-                        }`}
-                      >
-                        {fps}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {mode === "gif" ? (
+                  <>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        data-testid="gif-discord"
+                        checked={settings.discordGifTarget}
+                        onChange={(e) => void onSaveSettings({ ...settings, discordGifTarget: e.target.checked })}
+                        className="accent-[#E2E8F0] w-3.5 h-3.5 cursor-pointer"
+                      />
+                      <span>Fits Discord (10 MB)</span>
+                    </label>
+                    <div className="flex items-center gap-2 flex-1">
+                      <span>Smoothness</span>
+                      <div className="flex bg-[#0B0B0D] rounded-full p-0.5 border border-[#24242C]">
+                        {[10, 15, 20].map((fps) => (
+                          <button
+                            key={fps}
+                            type="button"
+                            data-testid={`gif-fps-${fps}`}
+                            onClick={() => void onSaveSettings({ ...settings, defaultGifFps: fps })}
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                              settings.defaultGifFps === fps
+                                ? "bg-[#E2E8F0] text-[#0B0B0D]"
+                                : "text-[#9498A0] hover:text-[#F2F3F5]"
+                            }`}
+                          >
+                            {fps}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <span className="flex-1" />
+                )}
               </>
             )}
             <button
               type="button"
-              data-testid="btn-gif-cancel"
-              onClick={() => (progress !== null ? void cancelGifExport() : setPart(null))}
+              data-testid={`btn-${mode}-cancel`}
+              onClick={() => {
+                if (progress === null) setPart(null);
+                else void (mode === "gif" ? cancelGifExport() : cancelTrimExport());
+              }}
               className="h-8 px-3 rounded-lg bg-[#16161B] hover:bg-[#1E1E26] border border-[#282832] text-[#D4D6DC] transition-colors"
             >
               Cancel
@@ -311,11 +337,11 @@ export function VideoViewer({
             {progress === null && (
               <button
                 type="button"
-                data-testid="btn-gif-make"
-                onClick={() => void makeGif()}
+                data-testid={mode === "gif" ? "btn-gif-make" : "btn-trim-save"}
+                onClick={() => void make()}
                 className="h-8 px-3 rounded-lg bg-[#E2E8F0] hover:bg-white font-semibold text-[#0B0B0D] transition-colors"
               >
-                Make GIF
+                {mode === "gif" ? "Make GIF" : "Save trimmed video"}
               </button>
             )}
           </div>
@@ -328,7 +354,12 @@ export function VideoViewer({
         onBack={onBack}
         onCopy={onCopy}
         actions={[
-          ...(part ? [] : [{ id: "gif", label: "Export as GIF", icon: ImagePlay, run: openGif }]),
+          ...(part
+            ? []
+            : [
+                { id: "trim", label: "Trim", icon: Scissors, run: openTrim },
+                { id: "gif", label: "Export as GIF", icon: ImagePlay, run: openGif },
+              ]),
           { id: "reveal", label: "Show in folder", icon: FolderOpen, run: onReveal },
           { id: "save", label: "Save", icon: Download, run: onSave },
         ]}

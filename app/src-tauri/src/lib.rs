@@ -157,6 +157,8 @@ pub fn run() {
             commands::recording::recording_action,
             commands::export::export_gif,
             commands::export::cancel_gif_export,
+            commands::export::export_trim,
+            commands::export::cancel_trim_export,
             commands::history::list_history,
             commands::history::remove_history_item,
             commands::history::load_history_capture,

@@ -13,6 +13,7 @@ static ID_SEQ: AtomicU64 = AtomicU64::new(1);
 const INDEX_FILENAME: &str = "history.json";
 
 const RECORDING_PREFIX: &str = ".snapclip-recording-";
+const TRIM_PREFIX: &str = ".snapclip-trim-";
 
 static INDEX_LOCK: Mutex<()> = Mutex::new(());
 const MAX_HISTORY_FILE_BYTES: u64 = 256 * 1024 * 1024;
@@ -73,14 +74,25 @@ fn sanitize_mode_slug(mode: &str) -> String {
 }
 
 pub fn new_recording_file(captures_dir: &Path) -> Result<PathBuf, String> {
+    new_video_file(captures_dir, RECORDING_PREFIX)
+}
+
+/// Named apart from recordings, so neither one clears the other away.
+pub fn new_trim_file(captures_dir: &Path) -> Result<PathBuf, String> {
+    new_video_file(captures_dir, TRIM_PREFIX)
+}
+
+/// An empty spot for a video being made, after clearing away earlier ones that never finished.
+fn new_video_file(captures_dir: &Path, prefix: &str) -> Result<PathBuf, String> {
     fs::create_dir_all(captures_dir).map_err(|e| format!("Failed to create captures dir: {}", e))?;
     let dir = canonicalize_clean(captures_dir)?;
     for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
-        if entry.file_name().to_string_lossy().starts_with(RECORDING_PREFIX) {
+        if entry.file_name().to_string_lossy().starts_with(prefix) {
             let _ = fs::remove_file(entry.path());
         }
     }
-    Ok(dir.join(format!("{}{}.mp4", RECORDING_PREFIX, Local::now().timestamp_millis())))
+    let number = ID_SEQ.fetch_add(1, Ordering::Relaxed);
+    Ok(dir.join(format!("{}{}-{}.mp4", prefix, Local::now().timestamp_millis(), number)))
 }
 
 pub fn save_capture_to_history(
@@ -92,7 +104,7 @@ pub fn save_capture_to_history(
     bytes: &[u8],
     retention_cap: Option<usize>,
 ) -> Result<HistoryItem, String> {
-    add_to_history(captures_dir, mode, kind, (width, height), retention_cap, |target| {
+    add_to_history(captures_dir, mode, kind, (width, height), (retention_cap, None), |target| {
         fs::write(target, bytes)
     })
 }
@@ -102,8 +114,9 @@ pub fn move_recording_to_history(
     recording: &Path,
     size: (u32, u32),
     retention_cap: Option<usize>,
+    keep: Option<&str>,
 ) -> Result<HistoryItem, String> {
-    add_to_history(captures_dir, "video", CaptureKind::Mp4, size, retention_cap, |target| {
+    add_to_history(captures_dir, "video", CaptureKind::Mp4, size, (retention_cap, keep), |target| {
         fs::rename(recording, target).or_else(|_| {
             fs::copy(recording, target)?;
             fs::remove_file(recording)
@@ -116,7 +129,7 @@ fn add_to_history(
     mode: &str,
     kind: CaptureKind,
     (width, height): (u32, u32),
-    retention_cap: Option<usize>,
+    (retention_cap, keep): (Option<usize>, Option<&str>),
     put: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Result<HistoryItem, String> {
     fs::create_dir_all(captures_dir).map_err(|e| format!("Failed to create captures dir: {}", e))?;
@@ -159,7 +172,15 @@ fn add_to_history(
     if let Some(cap) = retention_cap {
         let cap = cap.max(1);
         while idx.items.len() > cap {
-            if let Some(old) = idx.items.pop() {
+            // The newest item stays, and so does the one it was made from.
+            let Some(oldest) = idx.items.iter().rposition(|it| Some(it.id.as_str()) != keep) else {
+                break;
+            };
+            if oldest == 0 {
+                break;
+            }
+            {
+                let old = idx.items.remove(oldest);
                 let old_path = PathBuf::from(&old.path);
                 if let Ok(valid) = validate_child_file(&clean_dir, &old_path) {
                     let _ = fs::remove_file(valid);
@@ -278,6 +299,23 @@ mod tests {
         assert!(delete_history_item(dir.path(), &item2.id).unwrap());
         assert!(!Path::new(&item2.path).exists());
         assert_eq!(load_index(dir.path()).items.len(), 1);
+    }
+
+    #[test]
+    fn a_trim_never_pushes_out_its_original_or_a_recording() {
+        let dir = tempdir().unwrap();
+        let recording = new_recording_file(dir.path()).unwrap();
+        fs::write(&recording, b"video").unwrap();
+        let trimming = new_trim_file(dir.path()).unwrap();
+        fs::write(&trimming, b"cut").unwrap();
+        assert!(recording.exists());
+        let original = move_recording_to_history(dir.path(), &recording, (2, 2), Some(1), None).unwrap();
+        new_recording_file(dir.path()).unwrap();
+        assert!(trimming.exists());
+        let cut =
+            move_recording_to_history(dir.path(), &trimming, (2, 2), Some(1), Some(&original.id)).unwrap();
+        assert!(Path::new(&original.path).exists() && Path::new(&cut.path).exists());
+        assert_eq!(load_index(dir.path()).items.len(), 2);
     }
 
     #[test]

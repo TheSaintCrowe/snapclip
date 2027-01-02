@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.0
+- Trim a recording: cut off the start or end and save it as a new video, with sound. The original stays as it was.
+
 ## 1.7.6
 - SnapClip asks before unsaved edits are thrown away: Save, Discard or Keep editing.
 - Behind-the-scenes cleanup.

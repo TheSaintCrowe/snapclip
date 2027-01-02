@@ -4,7 +4,7 @@ I got tired of using one app for screenshots, another for recording and another 
 
 Press a key, drag a box, done. It's copied and a little popup shows up in the corner. Click it if you want to draw on it, blur something, crop it or put a nice background behind it.
 
-It records video too, with your PC's sound and your mic if you want. Nothing records until you hit Start. After that you can cut out the best part and turn it into a GIF that fits in Discord.
+It records video too, with your PC's sound and your mic if you want. Nothing records until you hit Start. After that you can cut out the best part and turn it into a GIF that fits in Discord, or trim the ends off and save it as a shorter video.
 
 Windows only. It works offline and nothing gets uploaded anywhere.
 

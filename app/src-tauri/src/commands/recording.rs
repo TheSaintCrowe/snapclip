@@ -96,6 +96,7 @@ fn record(app: &AppHandle, session: CaptureSession) -> Result<(), String> {
         &file,
         (done.width, done.height),
         settings.retention_cap,
+        None,
     )?;
     drop(recording);
     show_file_result(app, &settings, item, video_poster)?;

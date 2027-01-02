@@ -83,7 +83,8 @@ function MainApp() {
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [gifSource, setGifSource] = useState<ActiveCapture | null>(null);
+  // The video a GIF or trimmed video was just made from, so Back returns to it.
+  const [madeFrom, setMadeFrom] = useState<ActiveCapture | null>(null);
   const [activeTool, setActiveTool] = useState<AnnotationTool>("arrow");
   const [pinned, setPinned] = useState(false);
   const [copiedFlash, setCopiedFlash] = useState(false);
@@ -126,7 +127,7 @@ function MainApp() {
     (next: ActiveCapture, afterOpen?: () => void) => {
       guard(() => {
         open(next);
-        setGifSource(null);
+        setMadeFrom(null);
         setSettingsOpen(false);
         setHistoryOpen(false);
         afterOpen?.();
@@ -269,6 +270,12 @@ function MainApp() {
     },
     [openInEditor]
   );
+
+  const backFromResult = useCallback(() => {
+    setMadeFrom(null);
+    if (madeFrom) setCapture(madeFrom);
+    else guard(() => open(null));
+  }, [guard, madeFrom, open, setCapture]);
 
   const handlePowerTool = useCallback(
     async (tool: PowerToolMode) => {
@@ -432,12 +439,7 @@ function MainApp() {
         <GifViewer
           capture={capture}
           copiedFlash={copiedFlash}
-          onBack={() => {
-            const video = gifSource;
-            setGifSource(null);
-            if (video) setCapture(video);
-            else closeCapture();
-          }}
+          onBack={backFromResult}
           onCopy={() => void handleCopy()}
           onSave={() => void handleSave()}
           onPin={() => void handleTogglePin()}
@@ -449,15 +451,20 @@ function MainApp() {
           capture={capture}
           settings={settings}
           copiedFlash={copiedFlash}
-          onBack={closeCapture}
+          onBack={backFromResult}
           onCopy={() => void handleCopy()}
           onSave={() => void handleSave()}
           onReveal={() => revealFile(capture.path)}
           onSaveSettings={settingsActions.saveSettings}
           onGifMade={(res) => {
             openResult(res);
-            setGifSource(capture);
+            setMadeFrom(capture);
             showToast(res.copiedToClipboard ? "GIF saved & copied" : "GIF saved");
+          }}
+          onTrimMade={(res) => {
+            openResult(res);
+            setMadeFrom(capture);
+            showToast(res.copiedToClipboard ? "Trimmed video saved & copied" : "Trimmed video saved");
           }}
           onError={showToast}
         />

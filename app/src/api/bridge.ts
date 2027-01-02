@@ -130,6 +130,14 @@ export async function cancelGifExport(): Promise<void> {
   await invoke("cancel_gif_export");
 }
 
+export async function exportTrim(id: string, fromMs: number, toMs: number): Promise<CaptureResult | null> {
+  return invoke("export_trim", { id, fromMs, toMs });
+}
+
+export async function cancelTrimExport(): Promise<void> {
+  await invoke("cancel_trim_export");
+}
+
 export async function fileUrl(path: string): Promise<string> {
   return convertFileSrc(path);
 }

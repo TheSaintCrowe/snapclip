@@ -1,4 +1,4 @@
-SnapClip 1.7.6 - Screenshots, recordings and quick edits
+SnapClip 1.8.0 - Screenshots, recordings and quick edits
 Works 100% offline. Runs in the background. Open SnapClip from its shortcut to see the window.
 
 Ctrl+Shift+S  snip an area
